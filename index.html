@@ -18,6 +18,8 @@ input,button{font:inherit;color:var(--ink);background:var(--card);border:1px sol
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 24px}
 button{cursor:pointer}button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .row{display:grid;grid-template-columns:1fr auto 130px;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.row.listed{grid-template-columns:1fr auto auto}
+.row small{display:block;color:var(--muted);font-weight:400}
 .row.best{background:var(--good)}
 .row input{width:100%}
 a{color:var(--accent)}
@@ -30,14 +32,16 @@ footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);paddin
 <main>
 <h1>Crowek</h1>
 <p>Compare Nike shoe prices across stores and find the lowest one.</p>
-<input id="q" type="search" aria-label="Shoe name" placeholder="Search any Nike shoe, e.g. Pegasus 41">
+<input id="q" type="search" aria-label="Shoe name" placeholder="Search by shoe name or SKU">
 <div class="chips" id="chips"></div>
 <h2 id="title"></h2>
+<div id="listed"></div>
+<h2>Compare prices yourself</h2>
 <p>Open each store, then type the price you see for the same colour and size.</p>
 <div id="stores"></div>
 <div id="result" aria-live="polite"></div>
 <button id="clear">Clear prices</button>
-<footer>Crowek is an independent project. It is not affiliated with or endorsed by Nike or any store listed. Prices are the ones you enter and stay in your browser. Check the seller, delivery fee and return policy before buying.</footer>
+<footer>Crowek is an independent project. It is not affiliated with or endorsed by Nike or any store listed. Listed prices were checked on the date shown and may have changed. Prices you enter stay in your browser. Check the seller, delivery fee and return policy before buying.</footer>
 </main>
 <script>
 const stores=[
@@ -55,6 +59,30 @@ try{saved=JSON.parse(localStorage.getItem("crowek"))||{}}catch(e){}
 const save=()=>{try{localStorage.setItem("crowek",JSON.stringify(saved))}catch(e){}};
 const key=()=>shoe.toLowerCase();
 
+let listed=[];
+function csv(text){
+  const rows=[[]];let cell="",quoted=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(quoted){if(c!=='"')cell+=c;else if(text[i+1]==='"'){cell+='"';i++}else quoted=false}
+    else if(c==='"')quoted=true;
+    else if(c===","){rows.at(-1).push(cell);cell=""}
+    else if(c==="\n"){rows.at(-1).push(cell);cell="";rows.push([])}
+    else if(c!=="\r")cell+=c}
+  rows.at(-1).push(cell);
+  const head=rows.shift().map(h=>h.trim().toLowerCase());
+  return rows.map(r=>Object.fromEntries(head.map((h,i)=>[h,(r[i]||"").trim()])));
+}
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function showListed(){
+  const term=key(), groups={};
+  listed.filter(r=>(r.name+" "+r.sku).toLowerCase().includes(term)).forEach(r=>(groups[r.sku||r.name]??=[]).push(r));
+  $("#listed").innerHTML=Object.values(groups).map(g=>{
+    g.sort((a,b)=>a.price-b.price);
+    return `<p><strong>${esc(g[0].name)}</strong> ${esc(g[0].sku)}</p>`+g.map(r=>`<div class="row listed${g.length>1&&+r.price===+g[0].price?" best":""}"><strong>${esc(r.store)}<small>Checked ${esc(r.checked_on||"date not given")}</small></strong><span>₹${(+r.price).toLocaleString("en-IN")}</span>${/^https?:\/\//i.test(r.url)?`<a href="${esc(r.url)}" target="_blank" rel="noopener">Buy ↗</a>`:"<span></span>"}</div>`).join("");
+  }).join("")||"<p>No listed price for this shoe yet.</p>";
+}
+fetch("prices.csv",{cache:"no-cache"}).then(r=>r.ok?r.text():"").then(t=>{listed=csv(t).filter(r=>r.name&&r.store&&+r.price>0);showListed()}).catch(()=>{});
+
 function show(){
   $("#title").textContent="Nike "+shoe;
   $("#chips").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.textContent===shoe));
@@ -62,6 +90,7 @@ function show(){
   $("#stores").innerHTML=stores.map(([n,url])=>`<div class="row"><strong>${n}</strong><a href="${url(q)}" target="_blank" rel="noopener">Open store ↗</a><input type="number" min="1" inputmode="numeric" placeholder="Price ₹" aria-label="Price at ${n}" data-store="${n}"></div>`).join("");
   document.querySelectorAll("[data-store]").forEach(i=>i.value=(saved[key()]||{})[i.dataset.store]||"");
   rank();
+  showListed();
 }
 function rank(){
   const list=[...document.querySelectorAll("[data-store]")].map(i=>({i,n:i.dataset.store,p:+i.value})).filter(x=>x.p>0);
