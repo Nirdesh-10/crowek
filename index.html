@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Crowek: compare Nike shoe prices across Indian online stores.">
+<title>Crowek | Compare Nike shoe prices</title>
+<style>
+:root{--bg:#f6f6f4;--card:#fff;--ink:#111;--muted:#62625c;--line:#dededa;--accent:#2450d3;--good:#e4f4e8}
+@media(prefers-color-scheme:dark){:root{--bg:#0f0f10;--card:#1a1a1c;--ink:#f5f5f5;--muted:#b4b4ae;--line:#35353a;--accent:#8aa6ff;--good:#173422}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:24px 16px}
+h1{margin:0;font-size:40px;letter-spacing:-1px}h2{font-size:20px;margin:0 0 4px}
+p{color:var(--muted);margin:4px 0 16px}
+input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+#q{width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 24px}
+button{cursor:pointer}button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.row{display:grid;grid-template-columns:1fr auto 130px;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.row.best{background:var(--good)}
+.row input{width:100%}
+a{color:var(--accent)}
+#result{font-weight:650;margin:16px 0;min-height:24px}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:12px;margin-top:32px}
+@media(max-width:480px){.row{grid-template-columns:1fr auto}.row input{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+<h1>Crowek</h1>
+<p>Compare Nike shoe prices across stores and find the lowest one.</p>
+<input id="q" type="search" aria-label="Shoe name" placeholder="Search any Nike shoe, e.g. Pegasus 41">
+<div class="chips" id="chips"></div>
+<h2 id="title"></h2>
+<p>Open each store, then type the price you see for the same colour and size.</p>
+<div id="stores"></div>
+<div id="result" aria-live="polite"></div>
+<button id="clear">Clear prices</button>
+<footer>Crowek is an independent project. It is not affiliated with or endorsed by Nike or any store listed. Prices are the ones you enter and stay in your browser. Check the seller, delivery fee and return policy before buying.</footer>
+</main>
+<script>
+const stores=[
+["Nike.com",q=>"https://www.nike.com/in/w?q="+q],
+["Myntra",q=>"https://www.myntra.com/"+q.replace(/%20/g,"-")+"?rawQuery="+q],
+["Nykaa Fashion",q=>"https://www.nykaafashion.com/catalogsearch/result/?q="+q],
+["Ajio",q=>"https://www.ajio.com/search/?text="+q],
+["Amazon.in",q=>"https://www.amazon.in/s?k="+q],
+["Flipkart",q=>"https://www.flipkart.com/search?q="+q],
+["Tata CLiQ",q=>"https://www.tatacliq.com/search/?searchCategory=all&text="+q]];
+const shoes=["Air Force 1","Air Max","Dunk Low","Pegasus","Revolution","Court Vision","Downshifter","Jordan 1"];
+const $=s=>document.querySelector(s);
+let shoe=shoes[0], saved={};
+try{saved=JSON.parse(localStorage.getItem("crowek"))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem("crowek",JSON.stringify(saved))}catch(e){}};
+const key=()=>shoe.toLowerCase();
+
+function show(){
+  $("#title").textContent="Nike "+shoe;
+  $("#chips").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.textContent===shoe));
+  const q=encodeURIComponent("nike "+shoe.toLowerCase());
+  $("#stores").innerHTML=stores.map(([n,url])=>`<div class="row"><strong>${n}</strong><a href="${url(q)}" target="_blank" rel="noopener">Open store ↗</a><input type="number" min="1" inputmode="numeric" placeholder="Price ₹" aria-label="Price at ${n}" data-store="${n}"></div>`).join("");
+  document.querySelectorAll("[data-store]").forEach(i=>i.value=(saved[key()]||{})[i.dataset.store]||"");
+  rank();
+}
+function rank(){
+  const list=[...document.querySelectorAll("[data-store]")].map(i=>({i,n:i.dataset.store,p:+i.value})).filter(x=>x.p>0);
+  const low=Math.min(...list.map(x=>x.p)), high=Math.max(...list.map(x=>x.p));
+  document.querySelectorAll(".row").forEach(r=>r.classList.remove("best"));
+  const best=list.filter(x=>x.p===low);
+  if(list.length>1) best.forEach(x=>x.i.parentNode.classList.add("best"));
+  $("#result").textContent=list.length<2?"Enter at least two prices to compare.":
+    low===high?"All entered prices are the same.":
+    `Lowest: ${best.map(x=>x.n).join(" and ")} at ₹${low.toLocaleString("en-IN")}, ₹${(high-low).toLocaleString("en-IN")} less than the highest.`;
+}
+$("#chips").innerHTML=shoes.map(s=>`<button>${s}</button>`).join("");
+$("#chips").onclick=e=>{if(e.target.tagName==="BUTTON"){shoe=e.target.textContent;$("#q").value="";show()}};
+$("#q").oninput=e=>{shoe=e.target.value.trim().replace(/^nike\s*/i,"")||shoes[0];show()};
+$("#stores").oninput=e=>{(saved[key()]??={})[e.target.dataset.store]=e.target.value;save();rank()};
+$("#clear").onclick=()=>{delete saved[key()];save();show()};
+show();
+</script>
+</body>
+</html>
